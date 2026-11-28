@@ -1,1 +1,1 @@
-{"code":0,"data":{"days":30,"frequency":{"high":1922,"low":16284,"medium":5124},"threshold":{"frequency":{"high":30,"medium":10},"value":{"high_fen":5000,"medium_fen":1000}},"total_users":23330,"value":{"high":2470,"low":7894,"medium":11060}},"msg":"ok"}
+{"_cache":{"age":324405,"stale":true},"code":0,"data":{"days":30,"frequency":{"high":1799,"low":15269,"medium":5123},"threshold":{"frequency":{"high":30,"medium":10},"value":{"high_fen":5000,"medium_fen":1000}},"total_users":22191,"value":{"high":1808,"low":8242,"medium":10465}},"msg":"ok"}

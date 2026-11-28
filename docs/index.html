@@ -1,12 +1,12 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" href="data:,">
-<title>换电运营平台 · 数据快照</title>
-<meta name="description" content="换电运营平台看板（静态快照版）：设备、用户、销售、网点、资产、财务、告警等全板块展示，数据为脱敏快照，不依赖后端与数据库。">
-<link rel="stylesheet" href="css/style.css?v=20260926">
+<title>鎹㈢數杩愯惀骞冲彴 路 鏁版嵁蹇収</title>
+<meta name="description" content="鎹㈢數杩愯惀骞冲彴鐪嬫澘锛堥潤鎬佸揩鐓х増锛夛細璁惧銆佺敤鎴枫€侀攢鍞€佺綉鐐广€佽祫浜с€佽储鍔°€佸憡璀︾瓑鍏ㄦ澘鍧楀睍绀猴紝鏁版嵁涓鸿劚鏁忓揩鐓э紝涓嶄緷璧栧悗绔笌鏁版嵁搴撱€?>
+<link rel="stylesheet" href="css/style.css?v=20260930c">
 
 <style>
 .public-notice{background:#0b2545;color:#cfe3ff;font-size:12px;line-height:1.6;padding:7px 14px;border-bottom:1px solid #12335c}
@@ -22,7 +22,7 @@
   .layout .main{padding-left:0}
   .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .table-wrap{overflow-x:auto}
-  /* 手机端：宽表格在卡片内部横向滚动，避免整页被撑宽导致页面被缩放到看不清 */
+  /* 鎵嬫満绔細瀹借〃鏍煎湪鍗＄墖鍐呴儴妯悜婊氬姩锛岄伩鍏嶆暣椤佃鎾戝瀵艰嚧椤甸潰琚缉鏀惧埌鐪嬩笉娓?*/
   .content table{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
   .content canvas,.content img{max-width:100%}
   .content{padding-left:10px;padding-right:10px}
@@ -33,10 +33,10 @@
 <body>
 <div class="layout">
   <div class="side-mask" id="sideMask"></div>
-  <!-- 左侧菜单 -->
+  <!-- 宸︿晶鑿滃崟 -->
   <aside class="sidebar">
     <div class="side-brand">
-      <div class="brand-title">换电运营平台</div>
+      <div class="brand-title">鎹㈢數杩愯惀骞冲彴</div>
       <div class="brand-sub">OPERATION PLATFORM</div>
     </div>
     <nav class="side-nav" id="sideNav"></nav>
@@ -45,21 +45,21 @@
     </div>
   </aside>
 
-  <!-- 主区 -->
+  <!-- 涓诲尯 -->
   <div class="main">
     <header class="topbar">
       <div class="topbar-left">
-        <button class="side-toggle" id="sideToggle" type="button" aria-label="展开/收起菜单">☰</button>
-        <div class="breadcrumb" id="breadcrumb">运维看板</div>
+        <button class="side-toggle" id="sideToggle" type="button" aria-label="灞曞紑/鏀惰捣鑿滃崟">鈽?/button>
+        <div class="breadcrumb" id="breadcrumb">杩愮淮鐪嬫澘</div>
       </div>
       <div class="topbar-right">
         <div class="user-menu" id="userMenuWrap">
           <button class="btn btn-user" id="btnUserMenu"></button>
           <div class="dropdown" id="userDropdown" style="display:none">
             <div class="dropdown-item disabled" id="dropRole"></div>
-            <div class="dropdown-item" id="dropAdmin" style="display:none">用户管理</div>
-            <div class="dropdown-item" id="dropRoleAdmin" style="display:none">角色管理</div>
-            <div class="dropdown-item danger" id="dropLogout">退出登录</div>
+            <div class="dropdown-item" id="dropAdmin" style="display:none">鐢ㄦ埛绠＄悊</div>
+            <div class="dropdown-item" id="dropRoleAdmin" style="display:none">瑙掕壊绠＄悊</div>
+            <div class="dropdown-item danger" id="dropLogout">閫€鍑虹櫥褰?/div>
           </div>
         </div>
       </div>
@@ -72,39 +72,39 @@
   </div>
 </div>
 
-<!-- 用户管理弹窗（静态版默认隐藏入口） -->
+<!-- 鐢ㄦ埛绠＄悊寮圭獥锛堥潤鎬佺増榛樿闅愯棌鍏ュ彛锛?-->
 <div id="adminModal" class="modal-mask" style="display:none">
   <div class="modal">
-    <div class="modal-head"><h3>用户管理</h3><button class="btn btn-ghost-dark" onclick="closeAdmin()">关闭</button></div>
+    <div class="modal-head"><h3>鐢ㄦ埛绠＄悊</h3><button class="btn btn-ghost-dark" onclick="closeAdmin()">鍏抽棴</button></div>
     <form id="userForm" class="modal-form">
       <input type="hidden" id="u_id">
-      <input type="text" id="u_username" placeholder="用户名" required>
-      <input type="password" id="u_password" placeholder="密码（修改时留空则不修改，新建必填）">
+      <input type="text" id="u_username" placeholder="鐢ㄦ埛鍚? required>
+      <input type="password" id="u_password" placeholder="瀵嗙爜锛堜慨鏀规椂鐣欑┖鍒欎笉淇敼锛屾柊寤哄繀濉級">
       <select id="u_role">
-        <option value="viewer">查看者</option>
-        <option value="manager">客户经理</option>
-        <option value="admin">管理员</option>
+        <option value="viewer">鏌ョ湅鑰?/option>
+        <option value="manager">瀹㈡埛缁忕悊</option>
+        <option value="admin">绠＄悊鍛?/option>
       </select>
-      <input type="text" id="u_oem_ids" placeholder="客户ID（逗号分隔，仅客户经理生效）">
-      <input type="text" id="u_display_name" placeholder="显示名称">
-      <button type="submit" class="btn btn-primary">保存</button>
+      <input type="text" id="u_oem_ids" placeholder="瀹㈡埛ID锛堥€楀彿鍒嗛殧锛屼粎瀹㈡埛缁忕悊鐢熸晥锛?>
+      <input type="text" id="u_display_name" placeholder="鏄剧ず鍚嶇О">
+      <button type="submit" class="btn btn-primary">淇濆瓨</button>
     </form>
     <table id="adminUserTable" class="table">
-      <thead><tr><th>ID</th><th>用户名</th><th>角色</th><th>客户范围</th><th>操作</th></tr></thead>
+      <thead><tr><th>ID</th><th>鐢ㄦ埛鍚?/th><th>瑙掕壊</th><th>瀹㈡埛鑼冨洿</th><th>鎿嶄綔</th></tr></thead>
       <tbody></tbody>
     </table>
   </div>
 </div>
 
-<!-- 角色管理弹窗（静态版默认隐藏入口） -->
+<!-- 瑙掕壊绠＄悊寮圭獥锛堥潤鎬佺増榛樿闅愯棌鍏ュ彛锛?-->
 <div id="roleModal" class="modal-mask" style="display:none">
   <div class="modal modal-lg">
-    <div class="modal-head"><h3>角色管理</h3><button class="btn btn-ghost-dark" onclick="closeRole()">关闭</button></div>
+    <div class="modal-head"><h3>瑙掕壊绠＄悊</h3><button class="btn btn-ghost-dark" onclick="closeRole()">鍏抽棴</button></div>
     <div class="role-create">
-      <input type="text" id="r_key" class="input" placeholder="角色标识（英文，如 city_manager）">
-      <input type="text" id="r_name" class="input" placeholder="角色名称（如 城市经理）">
-      <button class="btn btn-primary" onclick="createRole()">新增角色</button>
-      <span class="muted">创建后可在下方为该角色勾选可查看的模块菜单</span>
+      <input type="text" id="r_key" class="input" placeholder="瑙掕壊鏍囪瘑锛堣嫳鏂囷紝濡?city_manager锛?>
+      <input type="text" id="r_name" class="input" placeholder="瑙掕壊鍚嶇О锛堝 鍩庡競缁忕悊锛?>
+      <button class="btn btn-primary" onclick="createRole()">鏂板瑙掕壊</button>
+      <span class="muted">鍒涘缓鍚庡彲鍦ㄤ笅鏂逛负璇ヨ鑹插嬀閫夊彲鏌ョ湅鐨勬ā鍧楄彍鍗?/span>
     </div>
     <div id="roleList"></div>
   </div>
@@ -122,13 +122,13 @@ document.addEventListener('DOMContentLoaded', function(){
   if (nav) nav.addEventListener('click', function(e){
     if (e.target.closest('.menu-item')) close();
   });
-  /* 手机端：点击主区内容也收起菜单 */
+  /* 鎵嬫満绔細鐐瑰嚮涓诲尯鍐呭涔熸敹璧疯彍鍗?*/
   var main = document.querySelector('.main');
   if (main) main.addEventListener('click', function(){ if (window.innerWidth <= 900) close(); });
 });
 </script>
 <script src="lib/echarts.min.js"></script>
-<script src="js/static-shim.js?v=20260926"></script>
-<script src="js/app.js?v=20260926"></script>
+<script src="js/static-shim.js?v=20260930c"></script>
+<script src="js/app.js?v=20261026a"></script>
 </body>
 </html>

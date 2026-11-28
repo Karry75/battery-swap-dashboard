@@ -355,7 +355,31 @@ async function api(path, options = {}) {
   // 成功：写本地缓存（仅 GET）
   if (cacheable) lsCacheWrite(path, json.data);
   if (json.cached) showBanner('业务数据库连接异常，当前展示最近一次缓存数据（' + (json.cached_at || '') + '）');
+  // 分级缓存：命中快照时在顶栏提示数据时间，后台已自动排队补最新数据
+  if (json._cache) showDataAge(json._cache);
   return json.data;
+}
+
+/* 顶栏数据时间提示：快照越旧越显眼，避免把旧数据当成实时值 */
+function showDataAge(meta) {
+  let el = document.getElementById('dataAgeBadge');
+  if (!el) {
+    const host = document.querySelector('.topbar-right');
+    if (!host) return;
+    el = document.createElement('span');
+    el.id = 'dataAgeBadge';
+    el.style.cssText = 'font-size:12px;margin-right:10px;padding:3px 8px;border-radius:10px;'
+      + 'background:#f1f5f9;color:#475569;white-space:nowrap';
+    host.insertBefore(el, host.firstChild);
+  }
+  const age = Number(meta.age || 0);
+  if (age < 60) { el.style.display = 'none'; return; }
+  const txt = age < 3600 ? Math.round(age / 60) + ' 分钟前'
+    : (age < 86400 ? Math.round(age / 3600) + ' 小时前' : Math.round(age / 86400) + ' 天前');
+  el.style.display = '';
+  el.textContent = '数据快照 ' + txt + ' ｜后台同步中';
+  el.style.background = age > 7200 ? '#fef3c7' : '#f1f5f9';
+  el.style.color = age > 7200 ? '#92400e' : '#475569';
 }
 
 function esc(s) {
@@ -487,6 +511,11 @@ window.toggleGroup = toggleGroup;
 window.navigate = navigate;
 
 /* ---------- 通用组件 ---------- */
+function kpiSkeleton(n) {
+  return `<div class="kpi-grid">${Array.from({ length: n }).map(() =>
+    '<div class="kpi"><div class="label">加载中…</div><div class="value">—</div></div>').join('')}</div>`;
+}
+
 function kpiGrid(cards) {
   return `<div class="kpi-grid">${cards.map(c => `
     <div class="kpi"><div class="label">${esc(c.label)}</div>
@@ -596,57 +625,69 @@ return String(city || '').replace(/^(北京市|上海市|天津市|重庆市|河
 }
 const COMPONENTS = {
 
-  /* ---- 数据总览 ---- */
+  /* ---- 数据总览：分块加载，先出骨架，哪块先回来先渲染哪块 ---- */
   async overview(el) {
-    const [s, trend, city, regions, device] = await Promise.all([
-      api('/api/overview/summary'), api('/api/overview/monthly-trend?months=12'),
-      api('/api/overview/city-dimension'), api('/api/overview/regions'),
-      api('/api/overview/device-dimension'),
-    ]);
-    const d = s.devices || {};
-    el.innerHTML = kpiGrid([
-      { label: '累计用户', value: s.total_users, cls: 'blue' },
-      { label: '换电柜数', value: d.exchange_total, cls: 'blue' },
-      { label: '电池总数', value: d.battery_total, cls: 'blue' },
-      { label: '今日换电单量', value: s.today_exchange, cls: 'ok' },
-      { label: '今日换电收入', value: '¥' + money(s.today_fee), cls: 'ok' },
-      { label: '今日活跃用户', value: s.today_users, cls: 'blue' },
-      { label: '今日新增用户', value: s.today_new_users, cls: 'ok' },
-      { label: '昨日换电单量', value: s.yesterday_exchange, cls: 'warn' },
-    ]) + `<div class="grid-2">` + chartBox('近12月换电趋势', 300) + chartBox('城市分布TOP10', 300) + `</div>`
+    el.innerHTML = `<div id="ov-kpi">${kpiSkeleton(8)}</div>`
+      + `<div class="grid-2">` + chartBox('近12月换电趋势', 300) + chartBox('城市分布TOP10', 300) + `</div>`
       + `<div class="grid-2">` + chartBox('区域网点分布', 260) + chartBox('设备在线状态', 260) + `</div>`
-      + card('区域维度明细', tableHtml(['城市', '用户数', '换电柜', '近30天换电', '近30天活跃用户', '近30天里程(km)'],
-        (regions || []).slice(0, 20).map(c => [esc(c.city || '-'), c.users, c.exchange_count, c.exchange_30d, c.active_users_30d, money(c.mileage_30d)])));
-    setTimeout(() => {
-      drawChart(firstChartId(el, 0), {
-        tooltip: { trigger: 'axis' }, grid: { left: 60, right: 60, bottom: 30 },
-        xAxis: { type: 'category', data: trend.map(t => t.month) },
-        yAxis: [{ type: 'value' }, { type: 'value' }],
-        series: [
-          { name: '换电单量', type: 'bar', data: trend.map(t => t.exchange_count), itemStyle: { color: '#2563eb' } },
-          { name: '收入(元)', type: 'line', yAxisIndex: 1, data: trend.map(t => t.fee), itemStyle: { color: '#16a34a' } },
-        ],
-      });
-      drawChart(firstChartId(el, 1), {
-        tooltip: {}, grid: { left: 60, right: 20, bottom: 30 },
-        xAxis: { type: 'category', data: city.slice(0, 10).map(c => c.city) },
-        yAxis: { type: 'value' },
-        series: [{ name: '换电次数', type: 'bar', data: city.slice(0, 10).map(c => c.exchange_count), itemStyle: { color: '#2563eb' } }],
-      });
-      drawChart(firstChartId(el, 2), {
-        tooltip: {}, grid: { left: 60, right: 20, bottom: 30 },
-        xAxis: { type: 'category', data: regions.slice(0, 10).map(c => c.city) },
-        yAxis: { type: 'value' },
-        series: [{ name: '换电柜数', type: 'bar', data: regions.slice(0, 10).map(c => c.exchange_count), itemStyle: { color: '#16a34a' } }],
-      });
-      drawChart(firstChartId(el, 3), {
-        tooltip: {},
-        series: [{ type: 'pie', radius: '55%', data: [
-          { name: '换电柜在线', value: d.exchange_online }, { name: '换电柜离线', value: (d.exchange_total || 0) - (d.exchange_online || 0) },
-          { name: '电池在线', value: d.battery_online }, { name: '电池离线', value: (d.battery_total || 0) - (d.battery_online || 0) },
-        ] }],
-      });
-    }, 0);
+      + `<div id="ov-regions-card"><div class="card"><div class="td-empty">区域维度明细加载中…</div></div></div>`;
+
+    // 设备数量已在 summary.devices 内返回，不再单独请求 device-dimension（单次 150s+）
+    const jobs = [
+      api('/api/overview/summary').then(s => {
+        const d = s.devices || {};
+        document.getElementById('ov-kpi').innerHTML = kpiGrid([
+          { label: '累计用户', value: s.total_users, cls: 'blue' },
+          { label: '换电柜数', value: d.exchange_total, cls: 'blue' },
+          { label: '电池总数', value: d.battery_total, cls: 'blue' },
+          { label: '今日换电单量', value: s.today_exchange, cls: 'ok' },
+          { label: '今日换电收入', value: '¥' + money(s.today_fee), cls: 'ok' },
+          { label: '今日活跃用户', value: s.today_users, cls: 'blue' },
+          { label: '今日新增用户', value: s.today_new_users, cls: 'ok' },
+          { label: '昨日换电单量', value: s.yesterday_exchange, cls: 'warn' },
+        ]);
+        drawChart(firstChartId(el, 3), {
+          tooltip: {},
+          series: [{ type: 'pie', radius: '55%', data: [
+            { name: '换电柜在线', value: d.exchange_online }, { name: '换电柜离线', value: (d.exchange_total || 0) - (d.exchange_online || 0) },
+            { name: '电池在线', value: d.battery_online }, { name: '电池离线', value: (d.battery_total || 0) - (d.battery_online || 0) },
+          ] }],
+        });
+      }),
+      api('/api/overview/monthly-trend?months=12').then(trend => {
+        drawChart(firstChartId(el, 0), {
+          tooltip: { trigger: 'axis' }, grid: { left: 60, right: 60, bottom: 30 },
+          xAxis: { type: 'category', data: trend.map(t => t.month) },
+          yAxis: [{ type: 'value' }, { type: 'value' }],
+          series: [
+            { name: '换电单量', type: 'bar', data: trend.map(t => t.exchange_count), itemStyle: { color: '#2563eb' } },
+            { name: '收入(元)', type: 'line', yAxisIndex: 1, data: trend.map(t => t.fee), itemStyle: { color: '#16a34a' } },
+          ],
+        });
+      }),
+      api('/api/overview/city-dimension').then(city => {
+        drawChart(firstChartId(el, 1), {
+          tooltip: {}, grid: { left: 60, right: 20, bottom: 30 },
+          xAxis: { type: 'category', data: city.slice(0, 10).map(c => c.city) },
+          yAxis: { type: 'value' },
+          series: [{ name: '换电次数', type: 'bar', data: city.slice(0, 10).map(c => c.exchange_count), itemStyle: { color: '#2563eb' } }],
+        });
+      }),
+      api('/api/overview/regions').then(regions => {
+        drawChart(firstChartId(el, 2), {
+          tooltip: {}, grid: { left: 60, right: 20, bottom: 30 },
+          xAxis: { type: 'category', data: regions.slice(0, 10).map(c => c.city) },
+          yAxis: { type: 'value' },
+          series: [{ name: '换电柜数', type: 'bar', data: regions.slice(0, 10).map(c => c.exchange_count), itemStyle: { color: '#16a34a' } }],
+        });
+        const box = document.getElementById('ov-regions-card');
+        if (box) box.innerHTML = card('区域维度明细', tableHtml(
+          ['城市', '用户数', '换电柜', '近30天换电', '近30天活跃用户', '近30天里程(km)'],
+          (regions || []).slice(0, 20).map(c => [esc(c.city || '-'), c.users, c.exchange_count, c.exchange_30d, c.active_users_30d, money(c.mileage_30d)])));
+      }),
+    ];
+    // 任一块失败只影响该块，不阻塞整页
+    await Promise.allSettled(jobs);
   },
 
   /* ---- 用户看板 ---- */
@@ -1275,9 +1316,8 @@ const COMPONENTS = {
   },
 
   /* ---- 数据大屏（深蓝科技风 + 城市切换） ---- */
-
   async bigscreen(el) {
-    const CITY = window._bsCity || '深圳市';
+    const CITY = window._bsCity || '';   /* 默认「全部城市」：空值不带城市过滤 */
     el.innerHTML = `<style>
       .bs-wrap{position:relative;min-height:calc(100vh - 130px);padding:14px 16px 20px;border-radius:12px;
         background:radial-gradient(1200px 500px at 50% -10%, rgba(30,90,220,.35), transparent 60%),
@@ -1290,32 +1330,66 @@ const COMPONENTS = {
       .bs-city{display:flex;align-items:center;gap:8px;font-size:13px;color:#8fb6ff}
       .bs-city select{background:rgba(13,34,84,.8);color:#dce8ff;border:1px solid rgba(64,158,255,.5);border-radius:6px;
         padding:6px 10px;font-size:14px;outline:none;cursor:pointer}
-      .bs-col{display:grid;grid-template-columns:230px 1fr 260px;gap:12px;align-items:stretch}
+      .bs-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:12px}
+      .bs-kpi-card{padding:10px 8px;text-align:center;border-radius:8px;
+        background:linear-gradient(160deg,rgba(24,58,140,.55),rgba(10,24,60,.65));
+        border:1px solid rgba(64,158,255,.3);box-shadow:0 0 16px rgba(20,60,160,.2)}
+      .bs-kpi-card .lb{font-size:12px;color:#8fb6ff;letter-spacing:1px}
+      .bs-kpi-card .vl{font-size:23px;font-weight:700;margin-top:5px;color:#6fd1ff;text-shadow:0 0 12px rgba(64,158,255,.6)}
+      .bs-kpi-card .vl.gold{color:#ffcf6f;text-shadow:0 0 12px rgba(255,200,90,.6)}
+      .bs-kpi-card .vl.green{color:#6fe3a8;text-shadow:0 0 12px rgba(90,220,150,.6)}
+      .bs-kpi-card .vl.pink{color:#ff9ad5;text-shadow:0 0 12px rgba(255,140,210,.5)}
+      .bs-kpi-card .sub{font-size:11px;color:#7d9bd8;margin-top:3px}
+      .bs-dt{font-size:12px;font-weight:700}
+      .bs-dt.up{color:#6fe3a8}
+      .bs-dt.down{color:#ff9a9a}
+      .bs-dt.flat{color:#7d9bd8}
+      .bs-dt-lb{font-size:11px;color:#7d9bd8;margin-left:4px}
+      .bs-grid{display:grid;grid-template-columns:280px minmax(0,1.75fr) minmax(0,1.05fr);gap:12px;align-items:stretch}
+      .bs-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px;align-items:stretch}
+      .bs-colL,.bs-colM,.bs-colR{display:flex;flex-direction:column;gap:12px;min-width:0}
+      .bs-colL>.bs-panel:last-child,.bs-colM>.bs-panel:last-child,.bs-colR>.bs-panel:last-child{flex:1}
       .bs-panel{background:rgba(13,34,84,.55);border:1px solid rgba(64,158,255,.35);border-radius:8px;
-        padding:12px;box-shadow:0 0 18px rgba(20,60,160,.25)}
+        padding:12px;box-shadow:0 0 18px rgba(20,60,160,.25);min-width:0;
+        display:flex;flex-direction:column}
       .bs-panel h4{margin:0 0 8px;font-size:13px;color:#8fb6ff;letter-spacing:2px;font-weight:600;
         border-left:3px solid #3d8bff;padding-left:8px}
-      .bs-kpi{text-align:center;padding:10px 6px;margin-bottom:8px;background:linear-gradient(160deg,rgba(24,58,140,.5),rgba(10,24,60,.6));
-        border:1px solid rgba(64,158,255,.3);border-radius:8px}
-      .bs-kpi .lb{font-size:12px;color:#8fb6ff;letter-spacing:1px}
-      .bs-kpi .vl{font-size:26px;font-weight:700;margin-top:6px;color:#6fd1ff;text-shadow:0 0 12px rgba(64,158,255,.6)}
-      .bs-kpi .vl.gold{color:#ffcf6f;text-shadow:0 0 12px rgba(255,200,90,.6)}
-      .bs-kpi .vl.green{color:#6fe3a8;text-shadow:0 0 12px rgba(90,220,150,.6)}
-      .bs-kpi .vl.pink{color:#ff9ad5;text-shadow:0 0 12px rgba(255,140,210,.5)}
-      .bs-kpi .sub{font-size:11px;color:#7d9bd8;margin-top:4px}
+      .bs-big{display:flex;align-items:baseline;justify-content:center;gap:6px;margin-top:2px}
+      .bs-big .vl{font-size:30px;font-weight:700;color:#6fd1ff;text-shadow:0 0 14px rgba(64,158,255,.6)}
+      .bs-big .unit{font-size:12px;color:#8fb6ff}
+      .bs-stack{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:10px 0 8px;
+        background:rgba(64,158,255,.12)}
+      .bs-stack .seg{height:100%;transition:width .4s}
+      .bs-stack .seg.on{background:linear-gradient(90deg,#2d6bff,#45c8ff)}
+      .bs-stack .seg.off{background:linear-gradient(90deg,#ff9a9a,#ffb36b)}
+      .bs-legend-row{display:flex;justify-content:space-between;font-size:12px;color:#cfe0ff}
+      .bs-legend-row em{font-style:normal;color:#8fb6ff}
       .bs-chart{width:100%;height:230px}
-      .bs-table{width:100%;border-collapse:collapse;font-size:12px}
-      .bs-table th{background:rgba(30,70,160,.35);color:#9cc2ff;padding:5px 6px;font-weight:600}
-      .bs-table td{color:#cfe0ff;padding:5px 6px;border-bottom:1px solid rgba(64,158,255,.12);text-align:right}
+      .bs-tbl-wrap{overflow:auto;max-height:560px}
+      .bs-table{width:100%;border-collapse:collapse;font-size:11px;white-space:nowrap}
+      .bs-table th{position:sticky;top:0;background:#12295e;color:#9cc2ff;padding:6px 7px;font-weight:600;z-index:1}
+      .bs-table td{color:#cfe0ff;padding:5px 7px;border-bottom:1px solid rgba(64,158,255,.12);text-align:right}
       .bs-table td:first-child,.bs-table th:first-child{text-align:left}
       .bs-table tr:hover td{background:rgba(40,90,200,.12)}
-      .bs-rank{display:flex;align-items:center;gap:8px;font-size:12px;padding:4px 0;color:#cfe0ff}
+      .bs-plist{display:flex;flex-direction:column;gap:5px;margin-top:8px;font-size:11px;
+        max-height:148px;overflow:auto;padding-right:2px}
+      .bs-pline{display:grid;grid-template-columns:10px minmax(0,1fr) auto 46px;gap:6px;align-items:center;color:#cfe0ff}
+      .bs-pline .dot{width:8px;height:8px;border-radius:2px}
+      .bs-pline .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .bs-pline .pc{color:#8fb6ff;text-align:right}
+      .bs-rank{display:flex;align-items:center;gap:8px;font-size:12px;padding:5px 0;color:#cfe0ff}
       .bs-rank .no{width:18px;height:18px;line-height:18px;text-align:center;border-radius:4px;
         background:rgba(64,158,255,.25);color:#8fc6ff;font-weight:700;flex:none}
       .bs-rank .bar{height:8px;border-radius:4px;background:linear-gradient(90deg,#2d6bff,#45c8ff)}
       .bs-time{font-size:12px;color:#7d9bd8;letter-spacing:1px}
+      .bs-note{font-size:11px;color:#8fb6ff;margin:-2px 0 6px 11px}
       .bs-foot{display:flex;justify-content:center;gap:24px;margin-top:12px;font-size:12px;color:#7d9bd8}
       .bs-foot b{color:#6fd1ff;font-size:14px}
+      @media (max-width:1400px){
+        .bs-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+        .bs-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+        .bs-grid2{grid-template-columns:minmax(0,1fr)}
+      }
     </style>
     <div class="bs-wrap">
       <div class="bs-head">
@@ -1327,76 +1401,174 @@ const COMPONENTS = {
           <span class="bs-time" id="bs_time"></span>
         </div>
       </div>
-      <div class="bs-col">
-        <div class="bs-panel" style="display:flex;flex-direction:column">
-          <div class="bs-kpi"><div class="lb">用户总数</div><div class="vl" id="bs_u">-</div>
-            <div class="sub">今日新增 <b id="bs_du">-</b> · 今日活跃 <b id="bs_au">-</b></div></div>
-          <div class="bs-kpi"><div class="lb">今日换电单量</div><div class="vl green" id="bs_od">-</div>
-            <div class="sub">当日累计订单</div></div>
-          <div class="bs-kpi"><div class="lb">今日换电收入(元)</div><div class="vl gold" id="bs_fd">-</div>
-            <div class="sub">支付 + 电费</div></div>
-          <div class="bs-kpi"><div class="lb">月目标完成度</div><div class="vl pink" id="bs_mr">-</div>
-            <div class="sub">本月收入 <b id="bs_mi">-</b> / 月均目标 <b id="bs_mt">-</b></div></div>
-          <h4 style="margin-top:auto">设备概况</h4>
-          <div style="font-size:12px;color:#cfe0ff;line-height:22px">
-            换电柜：<b id="bs_ex">-</b>（在线 <span id="bs_exon" style="color:#6fe3a8">-</span> / 离线 <span id="bs_exoff" style="color:#ff9a9a">-</span>）<br>
-            电池总数：<b id="bs_bt">-</b>
+      <div class="bs-kpis">
+        <div class="bs-kpi-card"><div class="lb">用户总数</div><div class="vl" id="bs_u">-</div><div class="dt" id="bs_u_d"></div></div>
+        <div class="bs-kpi-card"><div class="lb">今日新增用户</div><div class="vl green" id="bs_du">-</div><div class="dt" id="bs_du_d"></div></div>
+        <div class="bs-kpi-card"><div class="lb">今日活跃用户</div><div class="vl green" id="bs_au">-</div><div class="dt" id="bs_au_d"></div></div>
+        <div class="bs-kpi-card"><div class="lb">今日换电单量</div><div class="vl" id="bs_od">-</div><div class="dt" id="bs_od_d"></div></div>
+        <div class="bs-kpi-card"><div class="lb">今日换电收入(元)</div><div class="vl gold" id="bs_fd">-</div><div class="dt" id="bs_fd_d"></div></div>
+        <div class="bs-kpi-card"><div class="lb">月目标完成度</div><div class="vl pink" id="bs_mr">-</div><div class="dt" id="bs_mr_d"></div>
+          <div class="sub">本月 <b id="bs_mi">-</b> / 目标 <b id="bs_mt">-</b></div></div>
+      </div>
+      <div class="bs-grid">
+        <div class="bs-colL">
+          <div class="bs-panel">
+            <h4>设备概况</h4>
+            <div class="bs-big"><span class="vl" id="bs_ex">-</span><span class="unit">台换电柜</span></div>
+            <div class="bs-stack">
+              <div class="seg on" id="bs_ex_seg_on" style="width:0"></div>
+              <div class="seg off" id="bs_ex_seg_off" style="width:0"></div>
+            </div>
+            <div class="bs-legend-row">
+              <span>在线 <b id="bs_exon" style="color:#6fe3a8">-</b> <em id="bs_exon_p">-</em></span>
+              <span>离线 <b id="bs_exoff" style="color:#ff9a9a">-</b> <em id="bs_exoff_p">-</em></span>
+            </div>
+          </div>
+          <div class="bs-panel">
+            <h4>电池状态分布</h4>
+            <div class="bs-big"><span class="vl" id="bs_bt">-</span><span class="unit">块电池</span></div>
+            <div class="bs-chart" id="bs_batteryChart" style="height:180px"></div>
+            <div class="bs-plist" id="bs_batteryList"></div>
+          </div>
+          <div class="bs-panel">
+            <h4>柜机类型分布</h4>
+            <div class="bs-chart" id="bs_typeChart" style="height:175px"></div>
+            <div class="bs-plist" id="bs_typeList"></div>
           </div>
         </div>
-        <div style="display:flex;flex-direction:column;gap:12px">
-          <div class="bs-panel"><h4>区域分布（用户数 / 今日换电）</h4><div class="bs-chart" id="bs_regionChart"></div></div>
-          <div class="bs-panel" style="flex:1"><h4>区域数据明细</h4>
-            <table class="bs-table"><thead><tr><th>区域</th><th>用户数</th><th>换电柜</th><th>今日单量</th><th>今日收入(元)</th></tr></thead>
-            <tbody id="bs_regionTable"><tr><td colspan="5" style="text-align:center;color:#7d9bd8">加载中...</td></tr></tbody></table>
+        <div class="bs-colM">
+          <div class="bs-panel"><h4>区域分布（用户数 / 今日换电）</h4><div class="bs-chart" id="bs_regionChart" style="height:288px"></div></div>
+          <div class="bs-panel"><h4>区域数据明细</h4>
+            <div class="bs-tbl-wrap"><table class="bs-table">
+              <thead><tr><th>区域</th><th>用户数</th><th>留存用户</th><th>网点数(已开业)</th><th>电池(车/柜/仓)</th>
+                <th>累计换电次数</th><th>累计骑行(万公里)</th><th>换电柜</th><th>今日单量</th><th>今日收入(元)</th></tr></thead>
+              <tbody id="bs_regionTable"><tr><td colspan="10" style="text-align:center;color:#7d9bd8">加载中...</td></tr></tbody>
+            </table></div>
           </div>
         </div>
-        <div style="display:flex;flex-direction:column;gap:12px">
-          <div class="bs-panel"><h4>网点类型分布</h4><div class="bs-chart" id="bs_typeChart" style="height:160px"></div></div>
-          <div class="bs-panel"><h4>电池状态分布</h4><div class="bs-chart" id="bs_batteryChart" style="height:150px"></div></div>
-          <div class="bs-panel"><h4>Top5 换电城市</h4><div id="bs_rank"></div></div>
-          <div class="bs-panel"><h4>月度收入达标对比(元)</h4><div class="bs-chart" id="bs_goalChart" style="height:150px"></div></div>
+        <div class="bs-colR">
+          <div class="bs-panel"><h4>网点类型分布</h4>
+            <div class="bs-chart" id="bs_siteTypeChart" style="height:178px"></div>
+            <div class="bs-plist" id="bs_siteTypeList"></div></div>
+          <div class="bs-panel"><h4>网点状态分布</h4>
+            <div class="bs-chart" id="bs_siteStatChart" style="height:200px"></div>
+            <div class="bs-plist" id="bs_siteStatList"></div></div>
+          <div class="bs-panel"><h4 id="bs_rank_title">Top5 换电城市</h4><div id="bs_rank"></div></div>
         </div>
+      </div>
+      <div class="bs-grid2">
+        <div class="bs-panel"><h4>月度收入达标对比(元)</h4><div class="bs-note" id="bs_goal_note"></div>
+          <div class="bs-chart" id="bs_goalChart" style="height:216px"></div></div>
+        <div class="bs-panel"><h4>今日 / 昨日 换电与收入趋势</h4><div class="bs-note" id="bs_hour_note"></div>
+          <div class="bs-chart" id="bs_hourChart" style="height:216px"></div></div>
       </div>
       <div class="bs-foot"><span>今日换电 <b id="bs_foot_od">-</b></span><span>今日收入 <b id="bs_foot_fd">-</b></span>
         <span>本月收入 <b id="bs_foot_mi">-</b></span></div>
     </div>`;
     const t = () => {
       const d = new Date();
-      document.getElementById('bs_time').textContent = d.toLocaleString('zh-CN', { hour12: false });
+      const el2 = document.getElementById('bs_time');
+      if (el2) el2.textContent = d.toLocaleString('zh-CN', { hour12: false });
     };
     t(); setInterval(t, 1000);
 
+    /* 同步环比：箭头 + 比例；基数为 0 时显示 — */
+    const dtHtml = (v, label) => {
+      const has = (v !== null && v !== undefined && !isNaN(v));
+      const cls = !has ? 'flat' : (v > 0 ? 'up' : (v < 0 ? 'down' : 'flat'));
+      const arrow = !has ? '' : (v > 0 ? '▲' : (v < 0 ? '▼' : ''));
+      const txt = !has ? '—' : (v > 0 ? '+' : '') + v + '%';
+      return `<span class="bs-dt ${cls}">${arrow} ${txt}</span><span class="bs-dt-lb">${label}</span>`;
+    };
+    const PALETTE = ['#2d6bff', '#45c8ff', '#6fe3a8', '#ffcf6f', '#ff9ad5', '#a78bfa', '#f97316', '#22d3ee', '#94a3b8', '#ef4444'];
+    const fmtPct = v => (Math.round(v * 10) / 10).toFixed(1) + '%';
+    const pctOf = (n, total) => (total > 0 ? (n / total * 100) : 0);
+    const ST_COLOR = { have_opened: '#6fe3a8', closed: '#ff9a9a', wait_open: '#45c8ff', wait_install: '#a78bfa', wait_delivery: '#ffcf6f', not_cooperation: '#94a3b8', wait_audit: '#22d3ee', wait_acceptance: '#f97316' };
+    const BST_COLOR = { online: '#45c8ff', offline: '#ff9a9a', scrap: '#94a3b8' };
+
+    /* 饼图 + 占比明细列表（右侧） */
+    const distPanel = (chartId, listId, items, total, colorOf) => {
+      const data = (items || []).filter(x => x.count > 0);
+      const list = (items || []).filter(x => x.count > 0).slice(0, 6);
+      drawChart(chartId, {
+        tooltip: { trigger: 'item', formatter: p => `${p.name}<br/>${p.value.toLocaleString()}（${fmtPct(pctOf(p.value, total))}）` },
+        series: [{
+          type: 'pie', radius: ['42%', '70%'], center: ['50%', '50%'],
+          label: { show: false },
+          itemStyle: { borderColor: '#0a1633', borderWidth: 2 },
+          data: data.map((x, i) => ({ name: x._nm || x.name, value: x.count, itemStyle: { color: (colorOf && colorOf(x, i)) || PALETTE[i % PALETTE.length] } })),
+        }],
+      });
+      const box = document.getElementById(listId);
+      if (box) {
+        box.innerHTML = list.length ? list.map((x, i) =>
+          `<div class="bs-pline"><span class="dot" style="background:${(colorOf && colorOf(x, i)) || PALETTE[i % PALETTE.length]}"></span>
+            <span class="nm" title="${esc(x._nm || x.name)}">${esc(x._nm || x.name)}</span>
+            <span>${x.count.toLocaleString()}</span><span class="pc">${fmtPct(pctOf(x.count, total))}</span></div>`).join('')
+          : '<div style="color:#7d9bd8;font-size:12px">暂无数据</div>';
+      }
+    };
+
     window.bsLoadBig = async () => {
       const city = window._bsCity || '';
-      const [s, regs, d, tr, top] = await Promise.all([
-        api('/api/bigscreen/summary?city=' + encodeURIComponent(city)),
-        api('/api/bigscreen/regions?city=' + encodeURIComponent(city)),
-        api('/api/bigscreen/dist?city=' + encodeURIComponent(city)),
-        api('/api/bigscreen/trend?city=' + encodeURIComponent(city) + '&months=12'),
-        api('/api/bigscreen/top-cities?days=30'),
+      const q = '?city=' + encodeURIComponent(city);
+      const [s, regs, d, top, hr] = await Promise.all([
+        api('/api/bigscreen/summary' + q),
+        api('/api/bigscreen/regions' + q),
+        api('/api/bigscreen/dist' + q),
+        api('/api/bigscreen/top-cities?days=30&city=' + encodeURIComponent(city)),
+        api('/api/bigscreen/hourly' + q),
       ]);
       const g = id => document.getElementById(id);
+      const dl = s.deltas || {}, pv = s.prev || {};
+
+      /* ---- KPI 指标卡（含同步环比箭头 + 比例） ---- */
       g('bs_u').textContent = (s.total_users || 0).toLocaleString();
-      g('bs_du').textContent = s.today_new_users || 0;
-      g('bs_au').textContent = s.today_users || 0;
+      g('bs_u_d').innerHTML = dtHtml(dl.total_users, '较昨日');
+      g('bs_du').textContent = (s.today_new_users || 0).toLocaleString();
+      g('bs_du_d').innerHTML = dtHtml(dl.today_new_users, '较昨日同期');
+      g('bs_au').textContent = (s.today_users || 0).toLocaleString();
+      g('bs_au_d').innerHTML = dtHtml(dl.today_users, '较昨日同期');
       g('bs_od').textContent = (s.today_exchange || 0).toLocaleString();
+      g('bs_od_d').innerHTML = dtHtml(dl.today_exchange, '较昨日同期');
       g('bs_fd').textContent = money(s.today_fee);
+      g('bs_fd_d').innerHTML = dtHtml(dl.today_fee, '较昨日同期');
       g('bs_mr').textContent = (s.month_target_rate || 0) + '%';
+      g('bs_mr_d').innerHTML = dtHtml(dl.month_target_rate, '较上月同期');
       g('bs_mi').textContent = money(s.month_income);
       g('bs_mt').textContent = money(s.month_target);
-      g('bs_ex').textContent = (s.exchanges || {}).total || 0;
-      g('bs_exon').textContent = (s.exchanges || {}).online || 0;
-      g('bs_exoff').textContent = (s.exchanges || {}).offline || 0;
-      g('bs_bt').textContent = (s.battery_total || 0).toLocaleString();
-      g('bs_foot_od').textContent = (s.today_exchange || 0).toLocaleString();
-      g('bs_foot_fd').textContent = money(s.today_fee);
-      g('bs_foot_mi').textContent = money(s.month_income);
 
+      /* ---- 设备概况：换电柜总数 + 在线/离线占比 ---- */
+      const ex = s.exchanges || {};
+      const exTotal = ex.total || 0, exOn = ex.online || 0, exOff = ex.offline || 0;
+      g('bs_ex').textContent = exTotal.toLocaleString();
+      g('bs_exon').textContent = exOn.toLocaleString();
+      g('bs_exoff').textContent = exOff.toLocaleString();
+      g('bs_exon_p').textContent = fmtPct(pctOf(exOn, exTotal));
+      g('bs_exoff_p').textContent = fmtPct(pctOf(exOff, exTotal));
+      g('bs_ex_seg_on').style.width = pctOf(exOn, exTotal) + '%';
+      g('bs_ex_seg_off').style.width = pctOf(exOff, exTotal) + '%';
+
+      /* ---- 电池状态分布（在线/离线/报废 + 占比） ---- */
+      const bst = (d.battery_status || []).map(x => Object.assign({}, x, { _nm: x.name }));
+      const btTotal = bst.reduce((a, x) => a + x.count, 0);
+      g('bs_bt').textContent = (d.battery_total || btTotal).toLocaleString();
+      distPanel('bs_batteryChart', 'bs_batteryList', bst, btTotal, x => BST_COLOR[x.key] || '#45c8ff');
+
+      /* ---- 柜机类型分布（含占比） ---- */
+      const etypes = (d.exchange_types || []).map(x => ({ name: x.name, count: x.count }));
+      distPanel('bs_typeChart', 'bs_typeList', etypes, d.exchange_total || etypes.reduce((a, x) => a + x.count, 0));
+
+      /* ---- 网点类型分布（换电/租车/售车/车吧 + 占比） ---- */
+      const stypes = (d.site_types || []).map(x => ({ name: x.name, count: x.count }));
+      distPanel('bs_siteTypeChart', 'bs_siteTypeList', stypes, d.site_total || stypes.reduce((a, x) => a + x.count, 0));
+
+      /* ---- 网点状态分布（9 种状态 + 占比） ---- */
+      const sstat = (d.site_status || []).map(x => ({ name: x.name, key: x.key, count: x.count }));
+      distPanel('bs_siteStatChart', 'bs_siteStatList', sstat, d.site_total || sstat.reduce((a, x) => a + x.count, 0), x => ST_COLOR[x.key] || '#94a3b8');
+
+      /* ---- 区域分布图 + 明细表 ---- */
       const regsTop = (regs || []).slice(0, 8);
-      g('bs_regionTable').innerHTML = regsTop.length ? regsTop.map(r =>
-        `<tr><td>${esc(r.area)}</td><td>${r.users.toLocaleString()}</td><td>${r.exchanges}</td><td>${r.orders_today}</td><td>${money(r.income_today)}</td></tr>`).join('')
-        : '<tr><td colspan="5" style="text-align:center;color:#7d9bd8">暂无数据</td></tr>';
-
       drawChart('bs_regionChart', {
         tooltip: { trigger: 'axis' },
         legend: { textStyle: { color: '#8fb6ff' }, top: 0 },
@@ -1412,53 +1584,93 @@ const COMPONENTS = {
         ],
       });
 
-      const types = (d.exchange_types || []).slice(0, 6);
-      drawChart('bs_typeChart', {
-        tooltip: { trigger: 'item' },
-        series: [{
-          type: 'pie', radius: ['35%', '72%'], center: ['50%', '52%'],
-          label: { color: '#cfe0ff', fontSize: 10 },
-          itemStyle: { borderColor: '#0a1633', borderWidth: 2 },
-          data: types.map(x => ({ name: x.name, value: x.count })),
-        }],
-      });
+      const rows = (regs || []).slice(0, 15);
+      g('bs_regionTable').innerHTML = rows.length ? rows.map(r =>
+        `<tr><td>${esc(r.area)}</td><td>${(r.users || 0).toLocaleString()}</td><td>${(r.retained_users || 0).toLocaleString()}</td>
+          <td>${(r.sites_opened || 0).toLocaleString()}</td><td>${(r.batteries || 0).toLocaleString()}</td>
+          <td>${(r.orders_total || 0).toLocaleString()}</td><td>${((r.mileage_total || 0) / 10000000).toFixed(1)}</td>
+          <td>${(r.exchanges || 0).toLocaleString()}</td><td>${(r.orders_today || 0).toLocaleString()}</td>
+          <td>${money(r.income_today)}</td></tr>`).join('')
+        : '<tr><td colspan="10" style="text-align:center;color:#7d9bd8">暂无数据</td></tr>';
 
-      const bst = (d.battery_status || []).filter(x => (x.key || x.name) !== 'unknown');
-      drawChart('bs_batteryChart', {
-        tooltip: { trigger: 'item' },
-        legend: { textStyle: { color: '#8fb6ff' }, bottom: 0, itemWidth: 12, itemHeight: 8 },
-        series: [{
-          type: 'pie', radius: ['35%', '68%'], center: ['50%', '46%'],
-          label: { show: false },
-          itemStyle: { borderColor: '#0a1633', borderWidth: 2 },
-          data: bst.map(x => ({ name: cn(BATTERY_STATUS_CN, x.key || x.name), value: x.count })),
-        }],
-      });
-
+      /* ---- Top5 换电排行（已选城市时展示该市区域排名，绝不跨城） ---- */
       const rank = (top || []).slice(0, 5);
       const maxO = Math.max(1, ...rank.map(r => r.orders));
+      g('bs_rank_title').textContent = city ? ('Top5 换电区域 · ' + bsShort(city)) : 'Top5 换电城市';
       g('bs_rank').innerHTML = rank.length ? rank.map((r, i) =>
-        `<div class="bs-rank"><span class="no">${i + 1}</span><span style="flex:0 0 88px">${esc(r.city.replace(/省|市|壮族自治区/g, ''))}</span>
+        `<div class="bs-rank"><span class="no">${i + 1}</span><span style="flex:0 0 88px">${esc(bsShort(r.city))}</span>
          <div class="bar" style="width:${Math.max(6, Math.round(r.orders / maxO * 100))}%"></div>
          <span>${r.orders.toLocaleString()}</span></div>`).join('')
         : '<div style="color:#7d9bd8;font-size:12px">暂无数据</div>';
 
-      const last = tr.length > 1 ? tr[tr.length - 2].fee : 0;
+      /* ---- 月度收入达标对比（本月 vs 月均目标 vs 上月同期） ---- */
+      const prevMonth = pv.month_income || 0;
+      const rateTxt = `<b>${s.month_target_rate || 0}%</b>（本月 ${money(s.month_income)} / 月均目标 ${money(s.month_target)}），`
+        + `上月同期完成度 ${pv.month_target_rate || 0}%（${money(prevMonth)}）`;
+      g('bs_goal_note').innerHTML = rateTxt;
       drawChart('bs_goalChart', {
         tooltip: { trigger: 'axis' },
         grid: { left: 60, right: 20, top: 20, bottom: 24 },
-        xAxis: { type: 'category', data: ['本月收入', '月均目标', '上月收入'], axisLabel: { color: '#9cc2ff' }, axisLine: { lineStyle: { color: 'rgba(64,158,255,.3)' } } },
+        xAxis: { type: 'category', data: ['本月收入', '月均目标', '上月同期'], axisLabel: { color: '#9cc2ff' }, axisLine: { lineStyle: { color: 'rgba(64,158,255,.3)' } } },
         yAxis: { type: 'value', axisLabel: { color: '#9cc2ff', formatter: v => v >= 10000 ? (v / 10000).toFixed(0) + 'w' : v }, splitLine: { lineStyle: { color: 'rgba(64,158,255,.15)' } } },
         series: [{
           type: 'bar', barWidth: 26,
           data: [
             { value: s.month_income, itemStyle: { color: 'rgba(69,200,255,.85)' } },
             { value: s.month_target, itemStyle: { color: 'rgba(255,207,111,.85)' } },
-            { value: last, itemStyle: { color: 'rgba(120,140,255,.6)' } },
+            { value: prevMonth, itemStyle: { color: 'rgba(120,140,255,.6)' } },
           ],
           label: { show: true, position: 'top', color: '#cfe0ff', fontSize: 10, formatter: p => p.value >= 10000 ? (p.value / 10000).toFixed(1) + 'w' : p.value },
         }],
       });
+      /* ---- 今日 / 昨日 换电与收入趋势（逐小时；左轴单量、右轴收入，虚线为昨日） ---- */
+      const hTot = (hr && hr.totals) || {};
+      const hT = (hr && hr.today) || {}, hY = (hr && hr.yesterday) || {};
+      const hDiff = (hTot.today_count || 0) - (hTot.yesterday_to_now_count || 0);
+      const hCls = hDiff > 0 ? 'up' : (hDiff < 0 ? 'down' : 'flat');
+      const fDiff = (hTot.today_fee || 0) - (hTot.yesterday_to_now_fee || 0);
+      const fCls = fDiff > 0 ? 'up' : (fDiff < 0 ? 'down' : 'flat');
+      g('bs_hour_note').innerHTML = `单量：今日 <b>${(hTot.today_count || 0).toLocaleString()}</b> · 昨日同时刻 <b>${(hTot.yesterday_to_now_count || 0).toLocaleString()}</b> `
+        + `<span class="bs-dt ${hCls}">${hDiff > 0 ? '▲ +' : (hDiff < 0 ? '▼ ' : '')}${hDiff.toLocaleString()}</span>`
+        + ` ｜ 收入：今日 <b>¥${money(hTot.today_fee)}</b> · 昨日同时刻 <b>¥${money(hTot.yesterday_to_now_fee)}</b> `
+        + `<span class="bs-dt ${fCls}">${fDiff > 0 ? '▲ +' : (fDiff < 0 ? '▼ -' : '')}¥${money(Math.abs(fDiff))}</span>`;
+      drawChart('bs_hourChart', {
+        tooltip: {
+          trigger: 'axis',
+          formatter: ps => ps.map(x => `${x.marker}${x.seriesName}：` + (x.seriesName.indexOf('收入') >= 0
+            ? '¥' + Number(x.value || 0).toLocaleString('zh-CN', { maximumFractionDigits: 2 })
+            : Number(x.value || 0).toLocaleString() + ' 单')).join('<br/>'),
+        },
+        legend: { textStyle: { color: '#8fb6ff' }, top: 0, right: 2, itemWidth: 12, itemHeight: 8 },
+        grid: { left: 46, right: 54, top: 32, bottom: 22 },
+        xAxis: {
+          type: 'category', data: (hr && hr.hours) || [],
+          axisLabel: { color: '#9cc2ff', fontSize: 9, interval: 3 },
+          axisLine: { lineStyle: { color: 'rgba(64,158,255,.3)' } },
+        },
+        yAxis: [
+          { type: 'value', name: '单量', nameTextStyle: { color: '#8fb6ff', fontSize: 9 },
+            axisLabel: { color: '#9cc2ff', fontSize: 9 },
+            splitLine: { lineStyle: { color: 'rgba(64,158,255,.12)' } } },
+          { type: 'value', name: '收入(元)', nameTextStyle: { color: '#8fb6ff', fontSize: 9 },
+            axisLabel: { color: '#9cc2ff', fontSize: 9, formatter: v => v >= 10000 ? (v / 10000).toFixed(0) + 'w' : v },
+            splitLine: { show: false } },
+        ],
+        series: [
+          { name: '今日单量', type: 'bar', barWidth: 7, data: (hT.count) || [],
+            itemStyle: { color: 'rgba(69,200,255,.75)', borderRadius: [2, 2, 0, 0] } },
+          { name: '今日收入', type: 'line', yAxisIndex: 1, smooth: true, symbol: 'none', data: (hT.fee) || [],
+            lineStyle: { width: 2, color: '#6fe3a8' } },
+          { name: '昨日单量', type: 'line', smooth: true, symbol: 'none', data: (hY.count) || [],
+            lineStyle: { width: 1.6, color: '#ffcf6f', type: 'dashed' } },
+          { name: '昨日收入', type: 'line', yAxisIndex: 1, smooth: true, symbol: 'none', data: (hY.fee) || [],
+            lineStyle: { width: 1.4, color: '#ff9ad5', type: 'dashed' } },
+        ],
+      });
+
+      g('bs_foot_od').textContent = (s.today_exchange || 0).toLocaleString();
+      g('bs_foot_fd').textContent = money(s.today_fee);
+      g('bs_foot_mi').textContent = money(s.month_income);
     };
 
     window.bsSwitchCity = (v) => {
@@ -1469,13 +1681,16 @@ const COMPONENTS = {
     try {
       const cities = (await api('/api/bigscreen/cities') || []).filter(c => c.city && c.city !== '未知城市');
       const sel = document.getElementById('bs_city');
+      /* 默认「全部城市」：pick 为 '' 时不做城市过滤 */
+      const pick = (CITY && cities.some(c => bsShort(c.city) === CITY)) ? CITY : '';
       sel.innerHTML = '<option value="">全部城市</option>' + cities.map(c =>
-        `<option value="${esc(bsShort(c.city))}" ${bsShort(c.city) === CITY ? 'selected' : ''}>${esc(bsShort(c.city))}</option>`).join('');
-      window._bsCity = cities.some(c => bsShort(c.city) === CITY) ? CITY : (cities[0] ? bsShort(cities[0].city) : '');
+        `<option value="${esc(bsShort(c.city))}" ${bsShort(c.city) === pick ? 'selected' : ''}>${esc(bsShort(c.city))}</option>`).join('');
+      sel.value = pick;
+      window._bsCity = pick;
       await bsLoadBig();
     } catch (e) {
       console.error(e);
-      el.querySelector('.bs-col').innerHTML = dbErrorHtml(e);
+      el.querySelector('.bs-wrap').innerHTML = dbErrorHtml(e);
     }
   },
 

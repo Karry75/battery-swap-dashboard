@@ -1,1 +1,1 @@
-{"code":0,"data":[{"city":"浙江省杭州市","fee":21151694.01,"orders":124132,"users":7996}],"msg":"ok"}
+{"code":0,"data":[{"city":"上城区","fee":1822098.0,"orders":18311,"users":694},{"city":"西湖区","fee":2190027.0,"orders":17461,"users":1391},{"city":"余杭区","fee":1861917.0,"orders":16319,"users":1362},{"city":"拱墅区","fee":1276677.0,"orders":11733,"users":614},{"city":"临平区","fee":1086381.0,"orders":10195,"users":468}],"msg":"ok"}

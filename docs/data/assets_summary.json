@@ -1,1 +1,1 @@
-{"code":0,"data":{"battery":{"fault":4701,"online":29325,"total":75080},"bike":{"online":2,"total":170149},"exchange":{"online":3639,"total":8629},"site":{"total":11150}},"msg":"ok"}
+{"_cache":{"age":325162,"stale":true},"code":0,"data":{"battery":{"fault":5405,"online":28310,"total":75660},"bike":{"online":2,"total":174886},"exchange":{"online":3468,"total":8653},"site":{"total":11205}},"msg":"ok"}

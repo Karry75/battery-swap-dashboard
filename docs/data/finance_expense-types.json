@@ -1,1 +1,1 @@
-{"code":0,"data":[{"count":457,"fee":34106678.0,"fee_type":"withdraw"},{"count":1561,"fee":20678114.0,"fee_type":"costOut"},{"count":155163,"fee":7883583.0,"fee_type":"profitOut"},{"count":37923,"fee":1168952.0,"fee_type":"manageOut"}],"msg":"ok"}
+{"_cache":{"age":506,"stale":true},"code":0,"data":[{"count":1493,"fee":23059426.0,"fee_type":"costOut"},{"count":260,"fee":18172203.0,"fee_type":"withdraw"},{"count":108270,"fee":3283970.0,"fee_type":"profitOut"},{"count":26762,"fee":374031.0,"fee_type":"manageOut"}],"msg":"ok"}

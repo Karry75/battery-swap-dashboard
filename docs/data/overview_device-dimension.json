@@ -1,1 +1,1 @@
-{"code":0,"data":{"battery":{"offline":45766,"online":29314,"total":75080},"bike":{"offline":170147,"online":2,"total":170149},"exchange":{"offline":4984,"online":3639,"total":8629},"site":{"closed":2022,"open":9128,"total":11150}},"msg":"ok"}
+{"_cache":{"age":325383,"stale":true},"code":0,"data":{"battery":{"offline":47392,"online":28268,"total":75660},"bike":{"offline":174884,"online":2,"total":174886},"exchange":{"offline":5179,"online":3468,"total":8653},"site":{"closed":2022,"open":9183,"total":11205}},"msg":"ok"}
