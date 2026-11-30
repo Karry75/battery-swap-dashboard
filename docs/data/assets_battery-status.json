@@ -1,1 +1,1 @@
-{"_cache":{"age":324496,"stale":true},"code":0,"data":[{"count":52851,"name_cn":"未使用","status":"none"},{"count":22808,"name_cn":"使用中","status":"using"},{"count":1,"name_cn":"报废","status":"scrap"}],"msg":"ok"}
+{"_cache":{"age":2983,"stale":true},"code":0,"data":[{"count":52977,"name_cn":"未使用","status":"none"},{"count":22682,"name_cn":"使用中","status":"using"},{"count":1,"name_cn":"报废","status":"scrap"}],"msg":"ok"}

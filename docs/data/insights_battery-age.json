@@ -1,1 +1,1 @@
-{"_cache":{"age":504,"stale":true},"code":0,"data":[{"age_range":"6个月内","count":1595},{"age_range":"1-2年","count":9627},{"age_range":"2年以上","count":62940},{"age_range":"6-12个月","count":1498}],"msg":"ok"}
+{"_cache":{"age":1596,"stale":true},"code":0,"data":[{"age_range":"6个月内","count":1595},{"age_range":"1-2年","count":9627},{"age_range":"2年以上","count":62940},{"age_range":"6-12个月","count":1498}],"msg":"ok"}
